@@ -8,6 +8,7 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\{DB,Log,Mail};
 use Illuminate\Support\Carbon;
 use App\Services\Auth\IranianMobile;
+use App\Services\Sms\SmsIrTemplateParameters;
 use App\Services\Sms\{FakeSmsProvider,SmsIrProvider,SmsProvider};
 
 class SendBookingNotice implements ShouldQueue {
@@ -46,10 +47,13 @@ class SendBookingNotice implements ShouldQueue {
                 if(!$user?->phone) throw new \RuntimeException('SMS recipient unavailable');
                 DB::table('booking_notification_logs')->where('id',$notice->id)->update(['status'=>'sending','provider'=>config('booking.sms_driver'),'updated_at'=>now()]);
                 $local=Carbon::parse($booking->starts_at,'UTC')->setTimezone('Asia/Tehran');
-                $counselor=DB::table('counselors')->where('id',$booking->counselor_id)->value('name')??'';
-                $parameters=['BookingId'=>(string)$booking->id,'AppointmentDate'=>$local->format('Y-m-d'),
-                    'AppointmentTime'=>$local->format('H:i'),'ClientName'=>(string)DB::table('users')->where('id',$booking->user_id)->value('name'),
-                    'CounselorName'=>(string)$counselor];
+                $parameters=SmsIrTemplateParameters::bookingDate((string)$template,$notice->event,$local);
+                if($parameters===null) {
+                    $counselor=DB::table('counselors')->where('id',$booking->counselor_id)->value('name')??'';
+                    $parameters=['BookingId'=>(string)$booking->id,'AppointmentDate'=>$local->format('Y-m-d'),
+                        'AppointmentTime'=>$local->format('H:i'),'ClientName'=>(string)DB::table('users')->where('id',$booking->user_id)->value('name'),
+                        'CounselorName'=>(string)$counselor];
+                }
                 $provider=config('booking.sms_driver')==='fake'?new FakeSmsProvider():new SmsIrProvider();
                 $response=$provider->sendTemplate(IranianMobile::normalize($user->phone),(string)$template,$parameters,'booking-notice-'.$notice->id);
                 $deliveryProvider = isset($response['delivery_mode']) ? 'sms_ir_'.$response['delivery_mode'] : config('booking.sms_driver');

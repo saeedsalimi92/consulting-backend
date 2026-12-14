@@ -55,7 +55,8 @@ class SendBookingNotice implements ShouldQueue {
                         'CounselorName'=>(string)$counselor];
                 }
                 $provider=config('booking.sms_driver')==='fake'?new FakeSmsProvider():new SmsIrProvider();
-                $mobile=$provider instanceof SmsIrProvider ? IranianMobile::smsIrFormat($user->phone) : IranianMobile::normalize($user->phone);
+                $mobile=IranianMobile::normalize($user->phone);
+                if($provider instanceof SmsIrProvider) $mobile=IranianMobile::smsIrFormat($mobile);
                 $response=$provider->sendTemplate($mobile,(string)$template,$parameters,'booking-notice-'.$notice->id);
                 $deliveryProvider = isset($response['delivery_mode']) ? 'sms_ir_'.$response['delivery_mode'] : config('booking.sms_driver');
                 DB::table('booking_notification_logs')->where('id',$notice->id)->update([

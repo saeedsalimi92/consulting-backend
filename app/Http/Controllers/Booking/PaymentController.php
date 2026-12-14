@@ -81,7 +81,8 @@ class PaymentController extends Controller {
         $url=$provider==='fake_bank'
             ? url('/api/booking/fake-bank/checkout/'.$id.'?token='.urlencode($token))
             : $init['url'];
-        return response()->json(['data'=>['payment_id'=>$id,'url'=>$url,'checkout_token'=>$token,'expires_at'=>$expires->toIso8601String()]],201);
+        return response()->json(['data'=>['payment_id'=>$id,'booking_id'=>$booking,'provider'=>$provider,'status'=>'pending','amount_irr'=>$v['amount_irr'],
+            'url'=>$url,'checkout_token'=>$provider==='fake_bank' ? $token : null,'expires_at'=>$expires->toIso8601String()]],201);
     }
     public function fakeCheckout(Request $r,int $payment) {
         abort_unless(app()->environment(['local','testing']),404);

@@ -144,7 +144,7 @@ class PaymentController extends Controller {
         abort_unless(ZarinpalGateway::validAuthority($v['authority']),404);
         $payment=DB::table('booking_payments')->where('provider','zarinpal')->where('provider_authority',$v['authority'])->first();
         abort_unless($payment,404);
-        if($v['status']==='NOK') return $this->paymentReturn('cancelled');
+        if($v['status']==='NOK') return $this->paymentReturn('cancelled',(int)$payment->booking_id);
         [$booking]=DB::transaction(function()use($payment,$payments) {
             $booking=DB::table('bookings')->where('id',$payment->booking_id)->lockForUpdate()->first();
             abort_unless($booking,404);
@@ -168,17 +168,17 @@ class PaymentController extends Controller {
             if(!$reference) return [null,false];
             return [$payments->applyVerified($payment->id,$reference),false];
         });
-        if(!$booking) return $this->paymentReturn('unverified');
+        if(!$booking) return $this->paymentReturn('unverified',(int)$payment->booking_id);
         // BookingNotices uses event keys to deduplicate; retries can recover a notice interrupted after commit.
         $notices->queue($booking->id,'payment-'.$payment->id,'client');
         if($booking->status==='confirmed') $notices->queue($booking->id,'confirmed','client');
-        return $this->paymentReturn('verified');
+        return $this->paymentReturn('verified',(int)$payment->booking_id);
     }
-    private function paymentReturn(string $status) {
+    private function paymentReturn(string $status,int $bookingId) {
         $return=(string)config('booking.zarinpal.return_url');
         if($return && filter_var($return,FILTER_VALIDATE_URL) && parse_url($return,PHP_URL_SCHEME)==='https'
             && !parse_url($return,PHP_URL_QUERY) && !parse_url($return,PHP_URL_FRAGMENT)) {
-            return redirect()->away($return.'?payment='.$status,303,['Referrer-Policy'=>'no-referrer','Cache-Control'=>'no-store']);
+            return redirect()->away(rtrim($return,'/').'/account/appointments/'.$bookingId.'?payment='.$status,303,['Referrer-Policy'=>'no-referrer','Cache-Control'=>'no-store']);
         }
         return response()->json(['data'=>['payment_status'=>$status]],200,['Referrer-Policy'=>'no-referrer','Cache-Control'=>'no-store']);
     }

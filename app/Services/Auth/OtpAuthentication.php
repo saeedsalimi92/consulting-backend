@@ -2,6 +2,7 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
+use App\Services\Sms\SmsIrTemplateParameters;
 use App\Services\Sms\SmsProvider;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -70,7 +71,7 @@ final class OtpAuthentication
                     ? config('auth_otp.sandbox_otp_template_id', 123456)
                     : config('auth_otp.templates.otp');
                 if (!$template) throw AuthFlowException::make(503, 'SMS_PROVIDER_UNAVAILABLE', 'ارسال پیامک موقتاً در دسترس نیست.');
-                $delivery = $this->sms->sendTemplate(IranianMobile::smsIrFormat($mobile), (string) $template, ['Code'=>$code], $id);
+                $delivery = $this->sms->sendTemplate(IranianMobile::smsIrFormat($mobile), (string) $template, SmsIrTemplateParameters::otp((string) $template, $code), $id);
                 $DBnow = now();
                 $providerReference = $delivery['reference'] ?? null;
                 if (isset($delivery['delivery_mode'])) {

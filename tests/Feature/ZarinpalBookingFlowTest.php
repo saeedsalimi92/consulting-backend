@@ -15,7 +15,7 @@ class ZarinpalBookingFlowTest extends TestCase
     private const AUTHORITY='S00000000000000000000000000000000000';
     private const CALLBACK='/api/booking/payments/callback';
 
-    private function checkout(): array
+    private function checkout(array $verifyResponse=['data'=>['code'=>100,'ref_id'=>1742]]): array
     {
         config([
             'booking.payment_driver'=>'zarinpal', 'booking.zarinpal.sandbox'=>true,
@@ -26,7 +26,7 @@ class ZarinpalBookingFlowTest extends TestCase
         Http::preventStrayRequests();
         Http::fake([
             'https://sandbox.zarinpal.com/pg/v4/payment/request.json'=>Http::response(['data'=>['code'=>100,'authority'=>self::AUTHORITY]]),
-            'https://sandbox.zarinpal.com/pg/v4/payment/verify.json'=>Http::response(['data'=>['code'=>100,'ref_id'=>1742]]),
+            'https://sandbox.zarinpal.com/pg/v4/payment/verify.json'=>Http::response($verifyResponse),
         ]);
         $client=User::create(['name'=>'Booking client','first_name'=>'Booking','last_name'=>'Client','phone'=>'+989121111111','phone_verified_at'=>now(),'email'=>'booking-client@example.test','password'=>'password-123456']);
         $counselorUser=User::create(['name'=>'Counselor user','email'=>'counselor@example.test','password'=>'password-123456']);
@@ -74,6 +74,16 @@ class ZarinpalBookingFlowTest extends TestCase
         $this->getJson(self::CALLBACK.'?Authority='.self::AUTHORITY.'&Status=OK')->assertStatus(409);
         Http::assertSentCount(1);
         $this->assertSame('pending',DB::table('booking_payments')->where('id',$payment['payment_id'])->value('status'));
+        $this->assertSame(0,DB::table('booking_receipts')->count());
+    }
+    public function test_provider_rejection_does_not_confirm_booking(): void
+    {
+        [$booking,$payment]=$this->checkout(['errors'=>['code'=>-50,'message'=>'Amount mismatch']]);
+        $this->get(self::CALLBACK.'?Authority='.self::AUTHORITY.'&Status=OK&amount=1')->assertStatus(303)
+            ->assertRedirect("https://frontend.example.test/account/appointments/$booking?payment=unverified");
+        Http::assertSent(fn($request)=>str_ends_with($request->url(),'/verify.json') && $request['amount']===1200000);
+        $this->assertSame('pending',DB::table('booking_payments')->where('id',$payment['payment_id'])->value('status'));
+        $this->assertSame('held',DB::table('bookings')->where('id',$booking)->value('status'));
         $this->assertSame(0,DB::table('booking_receipts')->count());
     }
 }
